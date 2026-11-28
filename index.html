@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Digital Twin 3D — Gedung Teknik Geodesi UGM</title>
+<title>Digital Twin 3D — Gedung Teknik Geodesi UGM (v7)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -58,7 +58,7 @@
 
   .card { background:var(--card); border:1px solid var(--stroke); box-shadow:inset 0 1px 0 rgba(255,255,255,.8); border-radius:14px; padding:12px 14px; margin-top:10px; }
   .card.tight { padding:6px; }
-  .card.tight .select select { border-color:transparent; }
+  .card.tight .select select, .card.tight .select input { border-color:transparent; }
   .card h2 { margin:0 0 10px; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); font-weight:700; display:flex; align-items:center; gap:8px; }
   .card h2 .r { margin-left:auto; text-transform:none; letter-spacing:0; }
 
@@ -143,10 +143,10 @@
   .select { position:relative; display:flex; align-items:center; }
   .select svg.i { position:absolute; left:12px; width:16px; height:16px; color:var(--c2); pointer-events:none; }
   .select::after { content:""; position:absolute; right:14px; width:7px; height:7px; border-right:2px solid var(--muted); border-bottom:2px solid var(--muted); transform:translateY(-2px) rotate(45deg); pointer-events:none; }
-  .select select { width:100%; appearance:none; -webkit-appearance:none; font:inherit; font-size:13px; font-weight:600; color:var(--fg);
+  .select select, .select input { width:100%; appearance:none; -webkit-appearance:none; font:inherit; font-size:13px; font-weight:600; color:var(--fg);
                    padding:11px 36px 11px 38px; border-radius:12px; border:1px solid var(--stroke); background:#fff; cursor:pointer; transition:.2s; }
-  .select select:hover { border-color:rgba(99,102,241,.45); }
-  .select select:focus { outline:none; border-color:var(--c2); box-shadow:0 0 0 3px rgba(99,102,241,.18); }
+  .select select:hover, .select input:hover { border-color:rgba(99,102,241,.45); }
+  .select select:focus, .select input:focus { outline:none; border-color:var(--c2); box-shadow:0 0 0 3px rgba(99,102,241,.18); }
 
   #msg { margin:12px 0 0; padding:10px 12px; border-radius:12px; background:#fffbeb; color:#92400e; display:none; font-size:12.5px; line-height:1.5; border:1px solid #fde68a; }
 
@@ -339,7 +339,7 @@
     .card { padding:10px 12px; margin-top:8px; }
     .card.tight { padding:4px; }
     .card h2 { margin-bottom:6px; }
-    .select select { padding:9px 36px 9px 38px; }
+    .select select, .select input { padding:9px 36px 9px 38px; }
     .hist button { padding:4px 8px; }
     .field { margin:6px 0 2px; }
     .field label { margin-bottom:5px; }
@@ -350,6 +350,8 @@
     .hist button { padding:3px 8px; }
   }
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
+  .select.srch::after { display:none; }
+  .select input::-webkit-search-cancel-button { cursor:pointer; }
 </style>
 </head>
 <body>
@@ -389,8 +391,11 @@
   <div class="body">
     <div role="tabpanel" id="pane-a" aria-labelledby="tab-a" class="tabpanel">
       <div class="card tight">
-        <label for="pickRoom" class="sr">Pilih ruangan</label>
-        <div class="select"><svg class="i"><use href="#i-search"/></svg><select id="pickRoom"><option value="">— Pilih ruangan —</option></select></div>
+        <h2>Cari Ruangan</h2>
+        <div class="select srch"><svg class="i"><use href="#i-search"/></svg><input id="q" type="search" placeholder="Ketik nama ruangan, lalu tekan Enter" autocomplete="off"></div>
+        <ol class="toplist" id="res" style="display:none;margin-top:8px;max-height:230px;overflow:auto"></ol>
+        <label for="pickRoom" class="sr">Pilih ruangan dari daftar</label>
+        <div class="select" style="margin-top:8px"><svg class="i"><use href="#i-layers"/></svg><select id="pickRoom"><option value="">— Atau pilih dari daftar —</option></select></div>
       </div>
       <div class="card">
         <h2>Tampilan Lantai <span class="r"><button class="link" id="resetFilter" type="button">Atur ulang</button></span></h2>
@@ -482,11 +487,12 @@ const CONFIG = {
   ASSET_ID: 6220662,        // Asset ID 3D Tiles hasil unggah Project2_bener.ifc
   USE_WORLD_TERRAIN: true,  // true = Cesium World Terrain (tinggi model dari ion mengikuti terrain ini)
   TILESET_SHADOWS: true,    // bayangan di model gedung; nyalakan hanya jika GPU/browser mendukung (bisa memicu error shader)
+  ROOM_ZOOM: 2.0,           // jarak kamera saat zoom ke ruangan = diagonal ruangan × angka ini (besar = lebih jauh)
   HEIGHT_OFFSET: 0,         // meter; naikkan (mis. 1.5) jika lantai dasar tenggelam di terrain
   TANGGAL_BAYANGAN: null    // null = hari ini (WIB); atau [tahun, bulan(0–11), hari]
 };
 /* Indeks ruangan & lantai dari IFC (dibuat oleh ifc_to_index.py). Jika ada ifc_index.json di folder yang sama, file itu dipakai. */
-const IFC_INDEX = {"rooms":{"1":{"kode":"1","nama":"Lab IUT","lantai":"1","level":"Level 1","fungsi":"xx","kapasitas":30,"luas":189.231,"tinggi":4.0,"volume":756.9,"space":"0yEUDdRWD2iQsjRYebywBH","proxy":"3iEBzTfKzEieC1HValrpSx"},"2":{"kode":"2","nama":"Cowork","lantai":"1","level":"Level 1","fungsi":"de","kapasitas":51,"luas":198.521,"tinggi":4.0,"volume":794.1,"space":"0yEUDdRWD2iQsjRYebywBI","proxy":"3iEBzTfKzEieC1HValroW0"},"3":{"kode":"3","nama":"Room3","lantai":"1","level":"Level 1","fungsi":"eer","kapasitas":12,"luas":88.407,"tinggi":4.0,"volume":353.6,"space":"0yEUDdRWD2iQsjRYebywBV","proxy":null},"4":{"kode":"4","nama":"Room4","lantai":"1","level":"Level 1","fungsi":"e","kapasitas":15,"luas":26.075,"tinggi":4.0,"volume":104.3,"space":"0yEUDdRWD2iQsjRYebywBO","proxy":null},"5":{"kode":"5","nama":"Room5","lantai":"1","level":"Level 1","fungsi":"3","kapasitas":45,"luas":107.45700000000001,"tinggi":4.0,"volume":429.8,"space":"0yEUDdRWD2iQsjRYebywBb","proxy":null},"6":{"kode":"6","nama":"Room6","lantai":"1","level":"Level 1","fungsi":"def","kapasitas":43,"luas":111.0,"tinggi":4.0,"volume":410.6,"space":"0yEUDdRWD2iQsjRYebywBi","proxy":null},"7":{"kode":"7","nama":"Room7","lantai":"1","level":"Level 1","fungsi":"frf","kapasitas":2,"luas":112.0,"tinggi":4.0,"volume":285.5,"space":"0yEUDdRWD2iQsjRYebywBf","proxy":null},"8":{"kode":"8","nama":"Room8","lantai":"1","level":"Level 1","fungsi":"tg","kapasitas":23,"luas":113.0,"tinggi":4.0,"volume":155.6,"space":"0yEUDdRWD2iQsjRYebywBg","proxy":null},"9":{"kode":"9","nama":"Room9","lantai":"1","level":"Level 1","fungsi":"fg","kapasitas":24,"luas":114.0,"tinggi":4.0,"volume":620.6,"space":"0yEUDdRWD2iQsjRYebywBt","proxy":null},"10":{"kode":"10","nama":"Room10","lantai":"2","level":"Level 2","fungsi":"gg","kapasitas":35,"luas":115.0,"tinggi":4.0,"volume":640.1,"space":"0yEUDdRWD2iQsjRYebywBv","proxy":null},"11":{"kode":"11","nama":"Room11","lantai":"2","level":"Level 2","fungsi":"g","kapasitas":33,"luas":116.0,"tinggi":4.0,"volume":390.0,"space":"0yEUDdRWD2iQsjRYebyw85","proxy":null},"12":{"kode":"12","nama":"Room12","lantai":"2","level":"Level 2","fungsi":"ggg","kapasitas":34,"luas":117.0,"tinggi":4.0,"volume":131.9,"space":"0yEUDdRWD2iQsjRYebyw86","proxy":null},"13":{"kode":"13","nama":"Room13","lantai":"2","level":"Level 2","fungsi":"edfe","kapasitas":45,"luas":118.0,"tinggi":4.0,"volume":454.2,"space":"0yEUDdRWD2iQsjRYebyw83","proxy":null},"14":{"kode":"14","nama":"Room14","lantai":"2","level":"Level 2","fungsi":"rre","kapasitas":33,"luas":119.0,"tinggi":4.0,"volume":690.8,"space":"0yEUDdRWD2iQsjRYebyw8C","proxy":"3iEBzTfKzEieC1HValroe2"},"15":{"kode":"15","nama":"Room15","lantai":"2","level":"Level 2","fungsi":"jyj","kapasitas":23,"luas":110.0,"tinggi":4.0,"volume":541.1,"space":"0yEUDdRWD2iQsjRYebyw8J","proxy":null},"16":{"kode":"16","nama":"Room16","lantai":"2","level":"Level 2","fungsi":"yj","kapasitas":23,"luas":120.0,"tinggi":4.0,"volume":579.2,"space":"0yEUDdRWD2iQsjRYebyw8S","proxy":null},"17":{"kode":"17","nama":"Room17","lantai":"3","level":"Level 3","fungsi":"yh","kapasitas":11,"luas":121.0,"tinggi":4.0,"volume":1384.9,"space":"0yEUDdRWD2iQsjRYebyw8Q","proxy":"3iEBzTfKzEieC1HValroo1"},"18":{"kode":"18","nama":"Room18","lantai":"3","level":"Level 3","fungsi":"rt","kapasitas":12,"luas":122.0,"tinggi":4.0,"volume":196.0,"space":"0yEUDdRWD2iQsjRYebyw8c","proxy":null},"19":{"kode":"19","nama":"Room19","lantai":"3","level":"Level 3","fungsi":"grb","kapasitas":46,"luas":123.0,"tinggi":4.0,"volume":155.6,"space":"0yEUDdRWD2iQsjRYebyw8Z","proxy":null},"20":{"kode":"20","nama":"Room20","lantai":"3","level":"Level 3","fungsi":"rthb","kapasitas":3,"luas":124.0,"tinggi":4.0,"volume":410.2,"space":"0yEUDdRWD2iQsjRYebyw8i","proxy":null},"21":{"kode":"21","nama":"Room21","lantai":"3","level":"Level 3","fungsi":"gh","kapasitas":22,"luas":125.0,"tinggi":4.0,"volume":618.6,"space":"0yEUDdRWD2iQsjRYebyw8f","proxy":null},"22":{"kode":"22","nama":"Room22","lantai":"3","level":"Level 3","fungsi":"yh","kapasitas":27,"luas":126.0,"tinggi":4.0,"volume":273.8,"space":"0yEUDdRWD2iQsjRYebyw8g","proxy":null},"23":{"kode":"23","nama":"Room23","lantai":"3","level":"Level 3","fungsi":"htyh","kapasitas":50,"luas":127.0,"tinggi":4.0,"volume":295.5,"space":"0yEUDdRWD2iQsjRYebyw8t","proxy":null},"24":{"kode":"24","nama":"Room24","lantai":"3","level":"Level 3","fungsi":"tj","kapasitas":77,"luas":128.0,"tinggi":4.0,"volume":155.8,"space":"0yEUDdRWD2iQsjRYebyw8m","proxy":null},"25":{"kode":"25","nama":"Room25","lantai":"3","level":"Level 3","fungsi":"hth","kapasitas":65,"luas":129.0,"tinggi":4.0,"volume":229.8,"space":"0yEUDdRWD2iQsjRYebyw8z","proxy":null},"26":{"kode":"26","nama":"Room26","lantai":"3","level":"Level 3","fungsi":"th","kapasitas":32,"luas":130.0,"tinggi":4.0,"volume":44.1,"space":"0yEUDdRWD2iQsjRYebyw8_","proxy":null}},"el":{"0yEUDdRWD2iQsjRYebywBH":[1,"IfcSpace","1"],"0yEUDdRWD2iQsjRYebywBI":[1,"IfcSpace","2"],"0yEUDdRWD2iQsjRYebywBV":[1,"IfcSpace","3"],"0yEUDdRWD2iQsjRYebywBO":[1,"IfcSpace","4"],"0yEUDdRWD2iQsjRYebywBb":[1,"IfcSpace","5"],"0yEUDdRWD2iQsjRYebywBi":[1,"IfcSpace","6"],"0yEUDdRWD2iQsjRYebywBf":[1,"IfcSpace","7"],"0yEUDdRWD2iQsjRYebywBg":[1,"IfcSpace","8"],"0yEUDdRWD2iQsjRYebywBt":[1,"IfcSpace","9"],"0yEUDdRWD2iQsjRYebywBv":[2,"IfcSpace","10"],"0yEUDdRWD2iQsjRYebyw85":[2,"IfcSpace","11"],"0yEUDdRWD2iQsjRYebyw86":[2,"IfcSpace","12"],"0yEUDdRWD2iQsjRYebyw83":[2,"IfcSpace","13"],"0yEUDdRWD2iQsjRYebyw8C":[2,"IfcSpace","14"],"0yEUDdRWD2iQsjRYebyw8J":[2,"IfcSpace","15"],"0yEUDdRWD2iQsjRYebyw8S":[2,"IfcSpace","16"],"0yEUDdRWD2iQsjRYebyw8Q":[3,"IfcSpace","17"],"0yEUDdRWD2iQsjRYebyw8c":[3,"IfcSpace","18"],"0yEUDdRWD2iQsjRYebyw8Z":[3,"IfcSpace","19"],"0yEUDdRWD2iQsjRYebyw8i":[3,"IfcSpace","20"],"0yEUDdRWD2iQsjRYebyw8f":[3,"IfcSpace","21"],"0yEUDdRWD2iQsjRYebyw8g":[3,"IfcSpace","22"],"0yEUDdRWD2iQsjRYebyw8t":[3,"IfcSpace","23"],"0yEUDdRWD2iQsjRYebyw8m":[3,"IfcSpace","24"],"0yEUDdRWD2iQsjRYebyw8z":[3,"IfcSpace","25"],"0yEUDdRWD2iQsjRYebyw8_":[3,"IfcSpace","26"],"3iEBzTfKzEieC1HValrpSx":[1,"IfcBuildingElementProxy","1"],"3iEBzTfKzEieC1HValroW0":[1,"IfcBuildingElementProxy","2"],"3iEBzTfKzEieC1HValroe2":[2,"IfcBuildingElementProxy","14"],"3iEBzTfKzEieC1HValroo1":[3,"IfcBuildingElementProxy","17"],"1FjI6JjmnBl8KUKeaOWGev":[3,"IfcCovering",null],"0BAi7G1Tj9VONShEYosyeY":[1,"IfcCovering",null],"0ArU77Ajf7bBDqP2FiOsx_":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOs7j":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOs6L":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOs17":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOs3J":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOsDR":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOsCx":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrk9":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrhM":[2,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrrY":[2,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrrI":[2,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrqI":[2,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrtO":[2,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrmw":[2,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOroa":[2,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrze":[3,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOryA":[3,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOr_C":[3,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrvO":[3,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrus":[3,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrxs":[3,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrwm":[3,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOr5_":[3,"IfcDoor",null],"1FjI6JjmnBl8KUKeaOWHDU":[1,"IfcDoor",null],"1FjI6JjmnBl8KUKeaOWHEV":[1,"IfcDoor",null],"0BAi7G1Tj9VONShEYosyl2":[1,"IfcDoor",null],"0BAi7G1Tj9VONShEYosyVQ":[4,"IfcRoof",null],"0VnsAjGDv4EObZ$1WC4_cj":[1,"IfcSlab",null],"0ArU77Ajf7bBDqP2FiOs_5":[2,"IfcSlab",null],"0ArU77Ajf7bBDqP2FiOs_T":[3,"IfcSlab",null],"0BAi7G1Tj9VONShEYosyiI":[1,"IfcSlab",null],"0WDoLc3VDBcR01IlO$aC8d":[1,"IfcWall",null],"0WDoLc3VDBcR01IlK$aC8d":[1,"IfcWall",null],"0WDoLc3VDBcR01IlO$aCBJ":[1,"IfcWall",null],"0WDoLc3VDBcR01IlK$aCBJ":[1,"IfcWall",null],"0WDoLc3VDBcR01IlO$aCAN":[1,"IfcWall",null],"0WDoLc3VDBcR01IlK$aCAN":[1,"IfcWall",null],"0WDoLc3VDBcR01IlO$aCCc":[1,"IfcWall",null],"0WDoLc3VDBcR01IlK$aCCc":[1,"IfcWall",null],"0WDoLc3VDBcR01IlO$aCCL":[1,"IfcWall",null],"0WDoLc3VDBcR01IlK$aCCL":[1,"IfcWall",null],"0WDoLc3VDBcR01IlO$aCEe":[1,"IfcWall",null],"0WDoLc3VDBcR01IlK$aCEe":[1,"IfcWall",null],"0WDoLc3VDBcR01GlS$a3r8":[2,"IfcWall",null],"0WDoLc3VDBcR01GlS$a3rF":[2,"IfcWall",null],"0WDoLc3VDBcR01GlS$a3rE":[2,"IfcWall",null],"0WDoLc3VDBcR01GlS$a3rD":[2,"IfcWall",null],"0WDoLc3VDBcR01GlS$a3rC":[2,"IfcWall",null],"0WDoLc3VDBcR01GlS$a3r3":[2,"IfcWall",null],"1um7t2wWDDxQ8iOk3u4YMt":[3,"IfcWall",null],"1um7t2wWDDxQ8iOk3u4YMq":[3,"IfcWall",null],"1um7t2wWDDxQ8iOk3u4YMr":[3,"IfcWall",null],"1um7t2wWDDxQ8iOk3u4YMA":[3,"IfcWall",null],"1um7t2wWDDxQ8iOk3u4YMB":[3,"IfcWall",null],"1um7t2wWDDxQ8iOk3u4YM8":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$iJ":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$jE":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$mE":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$ml":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$nA":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$o9":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$qh":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$rh":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$sR":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$x0":[2,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$zB":[2,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$_u":[2,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$6P":[2,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$AF":[2,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$Dp":[2,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$FS":[2,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$H$":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$JD":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$KN":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$NP":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$PQ":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$QD":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4_Ws":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4_YC":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4_ZK":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4_ag":[3,"IfcWall",null],"0BAi7G1Tj9VONSfEcosyXd":[1,"IfcWall",null],"0BAi7G1Tj9VONSfEgosyXd":[1,"IfcWall",null],"0BAi7G1Tj9VONSfEcosyXI":[1,"IfcWall",null],"0BAi7G1Tj9VONSfEgosyXI":[1,"IfcWall",null],"0BAi7G1Tj9VONSfEcosyWt":[1,"IfcWall",null],"0BAi7G1Tj9VONSfEgosyWt":[1,"IfcWall",null],"1FjI6JjmnBl8KUKeaOWHVh":[1,"IfcWindow",null],"1FjI6JjmnBl8KUKeaOWHL_":[1,"IfcWindow",null],"2HRDaoi1bBPASxepZDM9uz":[1,"IfcFurniture","1"],"2HRDaoi1bBPASxepZDM954":[1,"IfcFurniture","1"]}};
+const IFC_INDEX = {"rooms":{"1":{"kode":"1","nama":"Lab IUT","lantai":"1","level":"Level 1","fungsi":"xx","kapasitas":30,"luas":189.231,"tinggi":4.0,"volume":756.9,"space":"0yEUDdRWD2iQsjRYebywBH","proxy":"3iEBzTfKzEieC1HValrpSx","bb":[-10.53,-16.48,-0.03,2.67,-2.15,3.97]},"2":{"kode":"2","nama":"Cowork","lantai":"1","level":"Level 1","fungsi":"de","kapasitas":51,"luas":198.521,"tinggi":4.0,"volume":794.1,"space":"0yEUDdRWD2iQsjRYebywBI","proxy":"3iEBzTfKzEieC1HValroW0","bb":[-37.85,-16.48,-0.03,-10.61,-9.19,3.97]},"3":{"kode":"3","nama":"Room3","lantai":"1","level":"Level 1","fungsi":"eer","kapasitas":12,"luas":88.407,"tinggi":4.0,"volume":353.6,"space":"0yEUDdRWD2iQsjRYebywBV","proxy":null,"bb":[-28.43,-7.11,-0.03,-10.61,-2.15,3.97]},"4":{"kode":"4","nama":"Room4","lantai":"1","level":"Level 1","fungsi":"e","kapasitas":15,"luas":26.075,"tinggi":4.0,"volume":104.3,"space":"0yEUDdRWD2iQsjRYebywBO","proxy":null,"bb":[-33.81,-7.11,-0.03,-28.51,-2.19,3.97]},"5":{"kode":"5","nama":"Room5","lantai":"1","level":"Level 1","fungsi":"3","kapasitas":45,"luas":107.45700000000001,"tinggi":4.0,"volume":429.8,"space":"0yEUDdRWD2iQsjRYebywBb","proxy":null,"bb":[-33.81,-2.11,-0.03,-28.65,18.73,3.97]},"6":{"kode":"6","nama":"Room6","lantai":"1","level":"Level 1","fungsi":"def","kapasitas":43,"luas":111.0,"tinggi":4.0,"volume":410.6,"space":"0yEUDdRWD2iQsjRYebywBi","proxy":null,"bb":[-42.88,-1.99,-0.03,-37.93,18.73,3.97]},"7":{"kode":"7","nama":"Room7","lantai":"1","level":"Level 1","fungsi":"frf","kapasitas":2,"luas":112.0,"tinggi":4.0,"volume":285.5,"space":"0yEUDdRWD2iQsjRYebywBf","proxy":null,"bb":[-42.88,-16.48,-0.03,-37.93,-2.07,3.97]},"8":{"kode":"8","nama":"Room8","lantai":"1","level":"Level 1","fungsi":"tg","kapasitas":23,"luas":113.0,"tinggi":4.0,"volume":155.6,"space":"0yEUDdRWD2iQsjRYebywBg","proxy":null,"bb":[-47.88,5.66,-0.03,-43.11,13.82,3.97]},"9":{"kode":"9","nama":"Room9","lantai":"1","level":"Level 1","fungsi":"fg","kapasitas":24,"luas":114.0,"tinggi":4.0,"volume":620.6,"space":"0yEUDdRWD2iQsjRYebywBt","proxy":null,"bb":[-37.85,-9.12,-0.03,-10.61,18.73,3.97]},"10":{"kode":"10","nama":"Room10","lantai":"2","level":"Level 2","fungsi":"gg","kapasitas":35,"luas":115.0,"tinggi":4.0,"volume":640.1,"space":"0yEUDdRWD2iQsjRYebywBv","proxy":null,"bb":[-42.88,-16.48,4.41,-37.9,18.73,8.06]},"11":{"kode":"11","nama":"Room11","lantai":"2","level":"Level 2","fungsi":"g","kapasitas":33,"luas":116.0,"tinggi":4.0,"volume":390.0,"space":"0yEUDdRWD2iQsjRYebyw85","proxy":null,"bb":[-33.81,-1.99,4.41,-28.65,18.73,8.06]},"12":{"kode":"12","nama":"Room12","lantai":"2","level":"Level 2","fungsi":"ggg","kapasitas":34,"luas":117.0,"tinggi":4.0,"volume":131.9,"space":"0yEUDdRWD2iQsjRYebyw86","proxy":null,"bb":[-33.81,-9.08,4.41,-28.65,-2.07,8.06]},"13":{"kode":"13","nama":"Room13","lantai":"2","level":"Level 2","fungsi":"edfe","kapasitas":45,"luas":118.0,"tinggi":4.0,"volume":454.2,"space":"0yEUDdRWD2iQsjRYebyw83","proxy":null,"bb":[-28.57,-9.08,4.41,-10.61,-2.15,8.06]},"14":{"kode":"14","nama":"Room14","lantai":"2","level":"Level 2","fungsi":"rre","kapasitas":33,"luas":119.0,"tinggi":4.0,"volume":690.8,"space":"0yEUDdRWD2iQsjRYebyw8C","proxy":"3iEBzTfKzEieC1HValroe2","bb":[-10.53,-16.48,4.41,2.67,-2.15,8.06]},"15":{"kode":"15","nama":"Room15","lantai":"2","level":"Level 2","fungsi":"jyj","kapasitas":23,"luas":110.0,"tinggi":4.0,"volume":541.1,"space":"0yEUDdRWD2iQsjRYebyw8J","proxy":null,"bb":[-37.82,-16.48,4.41,-10.61,-11.03,8.06]},"16":{"kode":"16","nama":"Room16","lantai":"2","level":"Level 2","fungsi":"yj","kapasitas":23,"luas":120.0,"tinggi":4.0,"volume":579.2,"space":"0yEUDdRWD2iQsjRYebyw8S","proxy":null,"bb":[-37.82,-10.95,4.41,-10.61,18.73,8.06]},"17":{"kode":"17","nama":"Room17","lantai":"3","level":"Level 3","fungsi":"yh","kapasitas":11,"luas":121.0,"tinggi":4.0,"volume":1384.9,"space":"0yEUDdRWD2iQsjRYebyw8Q","proxy":"3iEBzTfKzEieC1HValroo1","bb":[-21.48,-16.48,8.21,2.67,-2.15,12.21]},"18":{"kode":"18","nama":"Room18","lantai":"3","level":"Level 3","fungsi":"rt","kapasitas":12,"luas":122.0,"tinggi":4.0,"volume":196.0,"space":"0yEUDdRWD2iQsjRYebyw8c","proxy":null,"bb":[-28.52,-9.19,8.21,-21.56,-2.15,12.21]},"19":{"kode":"19","nama":"Room19","lantai":"3","level":"Level 3","fungsi":"grb","kapasitas":46,"luas":123.0,"tinggi":4.0,"volume":155.6,"space":"0yEUDdRWD2iQsjRYebyw8Z","proxy":null,"bb":[-28.56,-16.48,8.21,-21.56,-10.92,12.21]},"20":{"kode":"20","nama":"Room20","lantai":"3","level":"Level 3","fungsi":"rthb","kapasitas":3,"luas":124.0,"tinggi":4.0,"volume":410.2,"space":"0yEUDdRWD2iQsjRYebyw8i","proxy":null,"bb":[-42.88,-16.48,8.21,-28.64,-9.28,12.21]},"21":{"kode":"21","nama":"Room21","lantai":"3","level":"Level 3","fungsi":"gh","kapasitas":22,"luas":125.0,"tinggi":4.0,"volume":618.6,"space":"0yEUDdRWD2iQsjRYebyw8f","proxy":null,"bb":[-42.88,-9.2,8.21,-28.6,1.64,12.21]},"22":{"kode":"22","nama":"Room22","lantai":"3","level":"Level 3","fungsi":"yh","kapasitas":27,"luas":126.0,"tinggi":4.0,"volume":273.8,"space":"0yEUDdRWD2iQsjRYebyw8g","proxy":null,"bb":[-42.88,1.72,8.21,-38.06,15.92,12.21]},"23":{"kode":"23","nama":"Room23","lantai":"3","level":"Level 3","fungsi":"htyh","kapasitas":50,"luas":127.0,"tinggi":4.0,"volume":295.5,"space":"0yEUDdRWD2iQsjRYebyw8t","proxy":null,"bb":[-33.86,1.72,8.21,-28.65,15.92,12.21]},"24":{"kode":"24","nama":"Room24","lantai":"3","level":"Level 3","fungsi":"tj","kapasitas":77,"luas":128.0,"tinggi":4.0,"volume":155.8,"space":"0yEUDdRWD2iQsjRYebyw8m","proxy":null,"bb":[-42.88,16.0,8.21,-28.65,18.73,12.21]},"25":{"kode":"25","nama":"Room25","lantai":"3","level":"Level 3","fungsi":"hth","kapasitas":65,"luas":129.0,"tinggi":4.0,"volume":229.8,"space":"0yEUDdRWD2iQsjRYebyw8z","proxy":null,"bb":[-37.98,1.72,8.21,-33.93,15.92,12.21]},"26":{"kode":"26","nama":"Room26","lantai":"3","level":"Level 3","fungsi":"th","kapasitas":32,"luas":130.0,"tinggi":4.0,"volume":44.1,"space":"0yEUDdRWD2iQsjRYebyw8_","proxy":null,"bb":[-28.56,-10.84,8.21,-21.56,-9.27,12.21]}},"el":{"0yEUDdRWD2iQsjRYebywBH":[1,"IfcSpace","1"],"0yEUDdRWD2iQsjRYebywBI":[1,"IfcSpace","2"],"0yEUDdRWD2iQsjRYebywBV":[1,"IfcSpace","3"],"0yEUDdRWD2iQsjRYebywBO":[1,"IfcSpace","4"],"0yEUDdRWD2iQsjRYebywBb":[1,"IfcSpace","5"],"0yEUDdRWD2iQsjRYebywBi":[1,"IfcSpace","6"],"0yEUDdRWD2iQsjRYebywBf":[1,"IfcSpace","7"],"0yEUDdRWD2iQsjRYebywBg":[1,"IfcSpace","8"],"0yEUDdRWD2iQsjRYebywBt":[1,"IfcSpace","9"],"0yEUDdRWD2iQsjRYebywBv":[2,"IfcSpace","10"],"0yEUDdRWD2iQsjRYebyw85":[2,"IfcSpace","11"],"0yEUDdRWD2iQsjRYebyw86":[2,"IfcSpace","12"],"0yEUDdRWD2iQsjRYebyw83":[2,"IfcSpace","13"],"0yEUDdRWD2iQsjRYebyw8C":[2,"IfcSpace","14"],"0yEUDdRWD2iQsjRYebyw8J":[2,"IfcSpace","15"],"0yEUDdRWD2iQsjRYebyw8S":[2,"IfcSpace","16"],"0yEUDdRWD2iQsjRYebyw8Q":[3,"IfcSpace","17"],"0yEUDdRWD2iQsjRYebyw8c":[3,"IfcSpace","18"],"0yEUDdRWD2iQsjRYebyw8Z":[3,"IfcSpace","19"],"0yEUDdRWD2iQsjRYebyw8i":[3,"IfcSpace","20"],"0yEUDdRWD2iQsjRYebyw8f":[3,"IfcSpace","21"],"0yEUDdRWD2iQsjRYebyw8g":[3,"IfcSpace","22"],"0yEUDdRWD2iQsjRYebyw8t":[3,"IfcSpace","23"],"0yEUDdRWD2iQsjRYebyw8m":[3,"IfcSpace","24"],"0yEUDdRWD2iQsjRYebyw8z":[3,"IfcSpace","25"],"0yEUDdRWD2iQsjRYebyw8_":[3,"IfcSpace","26"],"3iEBzTfKzEieC1HValrpSx":[1,"IfcBuildingElementProxy","1"],"3iEBzTfKzEieC1HValroW0":[1,"IfcBuildingElementProxy","2"],"3iEBzTfKzEieC1HValroe2":[2,"IfcBuildingElementProxy","14"],"3iEBzTfKzEieC1HValroo1":[3,"IfcBuildingElementProxy","17"],"1FjI6JjmnBl8KUKeaOWGev":[3,"IfcCovering",null],"0BAi7G1Tj9VONShEYosyeY":[1,"IfcCovering",null],"0ArU77Ajf7bBDqP2FiOsx_":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOs7j":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOs6L":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOs17":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOs3J":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOsDR":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOsCx":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrk9":[1,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrhM":[2,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrrY":[2,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrrI":[2,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrqI":[2,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrtO":[2,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrmw":[2,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOroa":[2,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrze":[3,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOryA":[3,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOr_C":[3,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrvO":[3,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrus":[3,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrxs":[3,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOrwm":[3,"IfcDoor",null],"0ArU77Ajf7bBDqP2FiOr5_":[3,"IfcDoor",null],"1FjI6JjmnBl8KUKeaOWHDU":[1,"IfcDoor",null],"1FjI6JjmnBl8KUKeaOWHEV":[1,"IfcDoor",null],"0BAi7G1Tj9VONShEYosyl2":[1,"IfcDoor",null],"0BAi7G1Tj9VONShEYosyVQ":[4,"IfcRoof",null],"0VnsAjGDv4EObZ$1WC4_cj":[1,"IfcSlab",null],"0ArU77Ajf7bBDqP2FiOs_5":[2,"IfcSlab",null],"0ArU77Ajf7bBDqP2FiOs_T":[3,"IfcSlab",null],"0BAi7G1Tj9VONShEYosyiI":[1,"IfcSlab",null],"0WDoLc3VDBcR01IlO$aC8d":[1,"IfcWall",null],"0WDoLc3VDBcR01IlK$aC8d":[1,"IfcWall",null],"0WDoLc3VDBcR01IlO$aCBJ":[1,"IfcWall",null],"0WDoLc3VDBcR01IlK$aCBJ":[1,"IfcWall",null],"0WDoLc3VDBcR01IlO$aCAN":[1,"IfcWall",null],"0WDoLc3VDBcR01IlK$aCAN":[1,"IfcWall",null],"0WDoLc3VDBcR01IlO$aCCc":[1,"IfcWall",null],"0WDoLc3VDBcR01IlK$aCCc":[1,"IfcWall",null],"0WDoLc3VDBcR01IlO$aCCL":[1,"IfcWall",null],"0WDoLc3VDBcR01IlK$aCCL":[1,"IfcWall",null],"0WDoLc3VDBcR01IlO$aCEe":[1,"IfcWall",null],"0WDoLc3VDBcR01IlK$aCEe":[1,"IfcWall",null],"0WDoLc3VDBcR01GlS$a3r8":[2,"IfcWall",null],"0WDoLc3VDBcR01GlS$a3rF":[2,"IfcWall",null],"0WDoLc3VDBcR01GlS$a3rE":[2,"IfcWall",null],"0WDoLc3VDBcR01GlS$a3rD":[2,"IfcWall",null],"0WDoLc3VDBcR01GlS$a3rC":[2,"IfcWall",null],"0WDoLc3VDBcR01GlS$a3r3":[2,"IfcWall",null],"1um7t2wWDDxQ8iOk3u4YMt":[3,"IfcWall",null],"1um7t2wWDDxQ8iOk3u4YMq":[3,"IfcWall",null],"1um7t2wWDDxQ8iOk3u4YMr":[3,"IfcWall",null],"1um7t2wWDDxQ8iOk3u4YMA":[3,"IfcWall",null],"1um7t2wWDDxQ8iOk3u4YMB":[3,"IfcWall",null],"1um7t2wWDDxQ8iOk3u4YM8":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$iJ":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$jE":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$mE":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$ml":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$nA":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$o9":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$qh":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$rh":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$sR":[1,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$x0":[2,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$zB":[2,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$_u":[2,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$6P":[2,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$AF":[2,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$Dp":[2,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$FS":[2,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$H$":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$JD":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$KN":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$NP":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$PQ":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4$QD":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4_Ws":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4_YC":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4_ZK":[3,"IfcWall",null],"0VnsAjGDv4EObZ$1WC4_ag":[3,"IfcWall",null],"0BAi7G1Tj9VONSfEcosyXd":[1,"IfcWall",null],"0BAi7G1Tj9VONSfEgosyXd":[1,"IfcWall",null],"0BAi7G1Tj9VONSfEcosyXI":[1,"IfcWall",null],"0BAi7G1Tj9VONSfEgosyXI":[1,"IfcWall",null],"0BAi7G1Tj9VONSfEcosyWt":[1,"IfcWall",null],"0BAi7G1Tj9VONSfEgosyWt":[1,"IfcWall",null],"1FjI6JjmnBl8KUKeaOWHVh":[1,"IfcWindow",null],"1FjI6JjmnBl8KUKeaOWHL_":[1,"IfcWindow",null],"2HRDaoi1bBPASxepZDM9uz":[1,"IfcFurniture","1"],"2HRDaoi1bBPASxepZDM954":[1,"IfcFurniture","1"]},"origin":[-21.549,1.126,8.918]};
 /* ======================================================================= */
 const FLOORS = [{ k: 1, n: "Lantai 1", c: "#4f8fe8" }, { k: 2, n: "Lantai 2", c: "#38c6d9" }, { k: 3, n: "Lantai 3", c: "#fcc43e" }];
 const $ = id => document.getElementById(id);
@@ -498,7 +504,7 @@ const fcol = k => (FLOORS[k - 1] || { c: "#6366f1" }).c;
 let viewer, tileset = null, homeSphere = null, orbitOff = null, trackpadOn = true, tpMode = "rotate", orbitTarget = null;
 const LOKASI = { lat: -7.7713, lon: 110.3775 };   // diperbarui otomatis dari posisi tileset
 let sunLight, moonLight, sunElev = 45, live = true, liveTimer = null, lastMinute = -1, tweening = false;
-let osmLayer, satLayer, ROOMS = {}, EL = {};
+let osmLayer, satLayer, ORIGIN = null, ROOMS = {}, EL = {};
 const S = { floor: 0, mode: "cut", rooms: true, alpha: 1, sel: null, hover: null };
 const tiles = new Set(), roomFt = new Map(), stat = { guid: 0, prop: 0, none: 0, total: 0 };
 let diagTimer = 0;
@@ -643,8 +649,8 @@ function applyLighting() {
   scene.globe.lightingFadeOutDistance = 1e9; scene.globe.lightingFadeInDistance = 2e9;
 
   let idx = IFC_INDEX;
-  try { const r = await fetch("ifc_index.json"); if (r.ok) idx = await r.json(); } catch (e) { /* pakai indeks tertanam */ }
-  ROOMS = idx.rooms; EL = idx.el;
+  try { const r = await fetch("ifc_index.json"); if (r.ok) { const j = await r.json(); if (j.origin) idx = j; } } catch (e) { /* pakai indeks tertanam */ }
+  ROOMS = idx.rooms; EL = idx.el; ORIGIN = idx.origin;
   buildUI(); bindUI(); goLive(false); startClock(); bindMap();
   try {
     tileset = await Cesium.Cesium3DTileset.fromIonAssetId(CONFIG.ASSET_ID);
@@ -721,6 +727,7 @@ function applyF(ft) {
     let c = Cesium.Color.fromCssColorString(fcol(i.fl)), al = 0.34;
     if (S.sel === i.kode) { c = Cesium.Color.fromCssColorString("#6366f1"); al = 0.75; }
     else if (S.hover === i.kode) { c = Cesium.Color.lerp(c, Cesium.Color.WHITE, 0.4, new Cesium.Color()); al = 0.55; }
+    if (S.sel && S.sel !== i.kode) al = 0.07;      // fokus: ruangan lain dibuat nyaris transparan
     ft.color = c.withAlpha(al);
   } else if (a < 1 || ft._cs) { ft.color = Cesium.Color.WHITE.withAlpha(a); ft._cs = a < 1; }   // a = 1: biarkan warna material Revit apa adanya
 }
@@ -748,9 +755,10 @@ function buildUI() {
   const defs = [{ k: 0, n: "Semua Lantai", s: "Bangunan utuh + atap", c: "#6366f1", ct: all }, ...FLOORS.map(f => ({ k: f.k, n: f.n, s: "Level " + f.k, c: f.c, ct: cnt(f.k) }))];
   $("hist").innerHTML = defs.map(d => `<button type="button" data-f="${d.k}" aria-pressed="${d.k === 0}"><span class="sw" style="background:${d.c}"></span><span class="nm">${d.n}<small>${d.s}</small></span><span class="bar"><i style="width:${d.ct / all * 100}%;background:${d.c}"></i></span><span class="ct">${d.ct}</span></button>`).join("");
   document.querySelectorAll("#hist button").forEach(b => b.onclick = () => setFloor(+b.dataset.f));
-  const rs = Object.values(ROOMS).sort((a, b) => (+a.kode - +b.kode));
-  $("pickRoom").innerHTML = `<option value="">— Pilih ruangan —</option>` + FLOORS.map(f => `<optgroup label="${f.n}">` +
+  const rs = Object.values(ROOMS).sort((a, b) => +a.kode - +b.kode);
+  $("pickRoom").innerHTML = `<option value="">— Atau pilih dari daftar —</option>` + FLOORS.map(f => `<optgroup label="${f.n}">` +
     rs.filter(r => +r.lantai === f.k).map(r => `<option value="${esc(r.kode)}">${esc(r.kode)} · ${esc(r.nama)}</option>`).join("") + `</optgroup>`).join("");
+  $("pickRoom").onchange = e => { if (e.target.value) { $("q").value = ROOMS[e.target.value].nama; $("res").style.display = "none"; focusRoom(e.target.value); } };
   updateKPI();
 }
 function updateKPI() {
@@ -765,11 +773,11 @@ function updateKPI() {
     b.onclick = () => focusRoom(r.kode); b.onmouseenter = () => setHover(r.kode); b.onmouseleave = () => setHover(null); li.appendChild(b); $("top").appendChild(li); });
 }
 function setHover(k) { if (S.hover === k) return; const p = S.hover; S.hover = k; applyRoom(p); applyRoom(k); }
-function selectRoom(k) { const p = S.sel; S.sel = k; applyRoom(p); applyRoom(k); showInfo(k); }
+function selectRoom(k) { S.sel = k; applyAll(); showInfo(k); }
 function focusRoom(k) {
   const r = ROOMS[k]; if (!r) return;
   if (S.floor !== +r.lantai) setFloor(+r.lantai, false);
-  flyHome(1.4, -55); selectRoom(k);
+  selectRoom(k); flyRoom(k);
   if (matchMedia("(max-width:820px) and (min-height:501px)").matches) setPanel(false);
 }
 function showInfo(k) {
@@ -788,7 +796,7 @@ function showInfo(k) {
     <div class="info-sec"><h4>Posisi Relatif</h4><div class="meter"><i style="width:${luas / maxA * 100}%"></i></div>
       <small style="color:var(--muted)">Luas peringkat ke-${rank} dari ${Object.keys(ROOMS).length} ruangan</small></div>
     <div class="info-sec"><h4>Data Atribut</h4><table class="attr">${rows}</table></div>
-    <div class="info-foot"><div class="actions-row"><button class="btn primary" id="infoFocus" type="button"><svg class="i"><use href="#i-zoom"/></svg>Fokus Lantai</button>
+    <div class="info-foot"><div class="actions-row"><button class="btn primary" id="infoFocus" type="button"><svg class="i"><use href="#i-zoom"/></svg>Zoom Ruangan</button>
       <button class="btn" id="infoCopy" type="button"><svg class="i"><use href="#i-copy"/></svg><span>Salin Atribut</span></button></div>
       <p>Atribut diisi sebagai parameter Revit (Identity Data) pada ruangan, terbawa melalui IFC dan 3D Tiles tanpa input ulang.</p></div>`;
   $("info").hidden = false; $("pickRoom").value = k;
@@ -796,7 +804,38 @@ function showInfo(k) {
   $("infoCopy").onclick = async () => { const t = `${nama} (Kode ${r.kode}, Lantai ${lt}) — Fungsi ${v(p.fungsi_ruangan, r.fungsi)}, Kapasitas ${kap}, Luas ${fmt(luas, 2)} m²`;
     try { await navigator.clipboard.writeText(t); $("infoCopy").querySelector("span").textContent = "Tersalin ✓"; } catch { prompt("Salin atribut:", t); } };
 }
-function closeInfo() { const p = S.sel; S.sel = null; applyRoom(p); $("info").hidden = true; $("pickRoom").value = ""; }
+function closeInfo() { const had = S.sel; S.sel = null; if (had) applyAll(); $("info").hidden = true; $("pickRoom").value = ""; }
+
+/* ---------- Pencarian ruangan & zoom ---------- */
+const norm = s => String(s == null ? "" : s).toLowerCase().replace(/[^a-z0-9]/g, "");
+function findRooms(q) {
+  const n = norm(q), rs = Object.values(ROOMS).sort((a, b) => +a.kode - +b.kode); if (!n) return rs;
+  const sc = r => { const a = norm(r.nama), k = norm(r.kode), f = norm(r.fungsi); return n === a ? 100 : n === k ? 95 : a.startsWith(n) ? 80 : a.includes(n) ? 60 : f.includes(n) ? 30 : 0; };
+  return rs.map(r => [sc(r), r]).filter(x => x[0]).sort((a, b) => b[0] - a[0] || +a[1].kode - +b[1].kode).map(x => x[1]);
+}
+function showRes() {
+  const rs = findRooms($("q").value), ul = $("res"); ul.innerHTML = ""; ul.style.display = rs.length ? "" : "none";
+  rs.forEach(r => { const li = document.createElement("li"), b = document.createElement("button"); b.type = "button";
+    b.innerHTML = `<span class="rank" style="background:${fcol(+r.lantai)}">${esc(r.kode)}</span>${esc(r.nama)}<span class="h">Lantai ${r.lantai}</span>`;
+    b.onclick = () => pickRoom(r.kode); li.appendChild(b); ul.appendChild(li); });
+}
+function pickRoom(k) { $("res").style.display = "none"; $("q").value = ROOMS[k].nama; $("q").blur(); focusRoom(k); }
+function roomCenter(r) {   // koordinat IFC → dunia, memakai transform tileset dan pusat bounding box model
+  if (!r.bb || !ORIGIN || !tileset) return null;
+  const b = r.bb, d = new Cesium.Cartesian3((b[0] + b[3]) / 2 - ORIGIN[0], (b[1] + b[4]) / 2 - ORIGIN[1], (b[2] + b[5]) / 2 - ORIGIN[2]);
+  const w = Cesium.Matrix4.multiplyByPointAsVector(tileset.root.computedTransform, d, new Cesium.Cartesian3());
+  return Cesium.Cartesian3.add(homeSphere.center, w, w);
+}
+function flyRoom(k) {
+  const r = ROOMS[k], c = r && roomCenter(r);
+  if (!c || Cesium.Cartesian3.distance(c, homeSphere.center) > homeSphere.radius * 1.5) {
+    console.warn("Zoom ruangan memakai tampilan bangunan: bb/origin tidak ada atau posisi di luar model. Jalankan ulang ifc_to_index.py.");
+    msg("Posisi ruangan belum bisa dihitung, menampilkan seluruh gedung."); setTimeout(() => msg(""), 4000);
+    return flyHome(1.4, -55);
+  }
+  const diag = Math.hypot(r.bb[3] - r.bb[0], r.bb[4] - r.bb[1]); stopOrbit();   // diagonal denah ruangan (m)
+  viewer.camera.flyToBoundingSphere(new Cesium.BoundingSphere(c, diag / 2), { duration: 1.6, offset: new Cesium.HeadingPitchRange(Cesium.Math.toRadians(25), Cesium.Math.toRadians(-58), Math.max(18, diag * CONFIG.ROOM_ZOOM)) });
+}
 
 /* ---------- Kamera ---------- */
 function flyHome(duration = 1.5, pitch = -35) {
@@ -869,7 +908,9 @@ function bindUI() {
   $("btnHome").onclick = () => flyHome();
   $("btnTop").onclick = () => { stopOrbit(); if (homeSphere) viewer.camera.flyToBoundingSphere(homeSphere, { offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-90), homeSphere.radius * 2.2) }); };
   $("btnOrbit").onclick = () => orbitTarget === "home" ? stopOrbit() : startOrbit();
-  $("pickRoom").onchange = e => { if (e.target.value) focusRoom(e.target.value); };
+  const q = $("q");
+  q.onkeydown = e => { if (e.key === "Enter") { const r = findRooms(q.value)[0]; if (r) { msg(""); pickRoom(r.kode); } else msg("Ruangan tidak ditemukan."); } else if (e.key === "Escape") $("res").style.display = "none"; };
+  document.addEventListener("click", e => { if (!e.target.closest(".card.tight")) $("res").style.display = "none"; });
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeInfo(); });
 }
 
