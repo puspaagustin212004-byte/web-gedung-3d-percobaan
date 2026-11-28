@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Digital Twin 3D — Gedung Teknik Geodesi UGM (v7)</title>
+<title>Digital Twin 3D — Gedung Teknik Geodesi UGM (v8)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -488,6 +488,7 @@ const CONFIG = {
   USE_WORLD_TERRAIN: true,  // true = Cesium World Terrain (tinggi model dari ion mengikuti terrain ini)
   TILESET_SHADOWS: true,    // bayangan di model gedung; nyalakan hanya jika GPU/browser mendukung (bisa memicu error shader)
   ROOM_ZOOM: 2.0,           // jarak kamera saat zoom ke ruangan = diagonal ruangan × angka ini (besar = lebih jauh)
+  ROOF_TINT: "#ff9e73",     // warna genteng (dikalikan dengan warna material atap dari Revit)
   HEIGHT_OFFSET: 0,         // meter; naikkan (mis. 1.5) jika lantai dasar tenggelam di terrain
   TANGGAL_BAYANGAN: null    // null = hari ini (WIB); atau [tahun, bulan(0–11), hari]
 };
@@ -499,6 +500,7 @@ const $ = id => document.getElementById(id);
 const msg = t => { const m = $("msg"); m.textContent = t; m.style.display = t ? "block" : "none"; };
 const fmt = (n, d = 0) => Number(n).toLocaleString("id-ID", { maximumFractionDigits: d, minimumFractionDigits: d });
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ROOF = Cesium.Color.fromCssColorString(CONFIG.ROOF_TINT);
 const fcol = k => (FLOORS[k - 1] || { c: "#6366f1" }).c;
 
 let viewer, tileset = null, homeSphere = null, orbitOff = null, trackpadOn = true, tpMode = "rotate", orbitTarget = null;
@@ -729,7 +731,8 @@ function applyF(ft) {
     else if (S.hover === i.kode) { c = Cesium.Color.lerp(c, Cesium.Color.WHITE, 0.4, new Cesium.Color()); al = 0.55; }
     if (S.sel && S.sel !== i.kode) al = 0.07;      // fokus: ruangan lain dibuat nyaris transparan
     ft.color = c.withAlpha(al);
-  } else if (a < 1 || ft._cs) { ft.color = Cesium.Color.WHITE.withAlpha(a); ft._cs = a < 1; }   // a = 1: biarkan warna material Revit apa adanya
+  } else if (i.cls === "IfcRoof" || i.fl === 4) { ft.color = ROOF.withAlpha(a); ft._cs = true; }   // atap: tint genteng terakota
+  else if (a < 1 || ft._cs) { ft.color = Cesium.Color.WHITE.withAlpha(a); ft._cs = a < 1; }   // a = 1: biarkan warna material Revit apa adanya
 }
 function applyAll() { tiles.forEach(t => eachFt(t, applyF)); }
 function applyRoom(k) { if (k && roomFt.has(k)) roomFt.get(k).forEach(applyF); }
